@@ -35,6 +35,7 @@ import ActivitiesPage from './pages/Activities/ActivitiesPage';
 import StudentTCPage from './pages/StudentTC/StudentTCPage';
 import AnnualFunctionPage from './pages/AnnualFunction/AnnualFunctionPage';
 import ContactPage from './pages/Contact/ContactPage';
+import UploadPhotosPage from './pages/UploadPhotos/UploadPhotosPage';
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -112,6 +113,7 @@ export default function App() {
           <Route path="/student-tc" element={<StudentTCPage />} />
           <Route path="/annual-function-2025" element={<AnnualFunctionPage />} />
           <Route path="/contact" element={<ContactPage />} />
+          <Route path="/upload-photos" element={<UploadPhotosPage />} />
         </Routes>
       </PageLayout>
     </Router>
