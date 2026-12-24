@@ -1,13 +1,13 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import Breadcrumb from '../../components/Breadcrumb';
 import PageHeader from '../../components/PageHeader';
 import GalleryLightbox from '../../components/GalleryLightbox';
-import { 
-  GALLERY_EVENTS, 
-  ALL_GALLERY_PHOTOS, 
-  GALLERY_CATEGORIES, 
-  GALLERY_ACADEMIC_YEARS 
-} from '../../data/galleryData';
+import { fetchPublicGallery } from '../../utils/galleryApi';
+import {
+  mergeGalleryEvents,
+  flattenGalleryPhotos,
+  getGalleryFilterOptions
+} from '../../utils/galleryHelpers';
 import { 
   Trophy, 
   Music, 
@@ -28,6 +28,33 @@ export default function ActivitiesPage() {
   const [selectedYear, setSelectedYear] = useState('All Years');
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState('events'); // 'events' | 'all'
+  const [cloudAlbums, setCloudAlbums] = useState([]);
+
+  // Fetch latest published cloud albums & photos from the backend API
+  useEffect(() => {
+    let active = true;
+    fetchPublicGallery()
+      .then((res) => {
+        if (!active) return;
+        if (Array.isArray(res?.albums)) {
+          setCloudAlbums(res.albums);
+        }
+      })
+      .catch(() => {
+        // Gracefully keep displaying static archive photos if API is offline/unconfigured
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Merge cloud-uploaded albums/photos (newest first) with existing static archive
+  const galleryEvents = useMemo(() => mergeGalleryEvents(cloudAlbums), [cloudAlbums]);
+  const allGalleryPhotos = useMemo(() => flattenGalleryPhotos(galleryEvents), [galleryEvents]);
+  const { categories: galleryCategories, years: galleryAcademicYears } = useMemo(
+    () => getGalleryFilterOptions(galleryEvents),
+    [galleryEvents]
+  );
   
   // Lightbox state
   const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -60,28 +87,28 @@ export default function ActivitiesPage() {
 
   // Filter events based on selections
   const filteredEvents = useMemo(() => {
-    return GALLERY_EVENTS.filter((evt) => {
+    return galleryEvents.filter((evt) => {
       const matchCategory = selectedCategory === 'All' || evt.category === selectedCategory;
       const matchYear = selectedYear === 'All Years' || evt.academicYear === selectedYear;
       const matchSearch = searchQuery === '' || 
         evt.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        evt.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (evt.description || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
         (evt.bannerMotto && evt.bannerMotto.toLowerCase().includes(searchQuery.toLowerCase()));
       return matchCategory && matchYear && matchSearch;
     });
-  }, [selectedCategory, selectedYear, searchQuery]);
+  }, [galleryEvents, selectedCategory, selectedYear, searchQuery]);
 
   // Filter flat photos based on selections
   const filteredPhotos = useMemo(() => {
-    return ALL_GALLERY_PHOTOS.filter((photo) => {
+    return allGalleryPhotos.filter((photo) => {
       const matchCategory = selectedCategory === 'All' || photo.category === selectedCategory;
       const matchYear = selectedYear === 'All Years' || photo.academicYear === selectedYear;
       const matchSearch = searchQuery === '' || 
-        photo.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (photo.title || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
         (photo.eventTitle && photo.eventTitle.toLowerCase().includes(searchQuery.toLowerCase()));
       return matchCategory && matchYear && matchSearch;
     });
-  }, [selectedCategory, selectedYear, searchQuery]);
+  }, [allGalleryPhotos, selectedCategory, selectedYear, searchQuery]);
 
   // Expanded albums toggle state
   const [expandedAlbums, setExpandedAlbums] = useState({});
@@ -136,7 +163,7 @@ export default function ActivitiesPage() {
                   Official Gallery
                 </span>
                 <span className="text-xs font-bold text-[#10457B] bg-blue-50 px-2.5 py-1 rounded-md border border-blue-200">
-                  {ALL_GALLERY_PHOTOS.length} Photographs
+                  {allGalleryPhotos.length} Photographs
                 </span>
               </div>
               <h2 className="text-2xl sm:text-3xl font-black text-[#10457B]">
@@ -155,7 +182,7 @@ export default function ActivitiesPage() {
                 }`}
               >
                 <Layers className="w-3.5 h-3.5 text-[#E9931C]" />
-                <span>Event Albums ({GALLERY_EVENTS.length})</span>
+                <span>Event Albums ({galleryEvents.length})</span>
               </button>
               <button
                 onClick={() => setViewMode('all')}
@@ -166,7 +193,7 @@ export default function ActivitiesPage() {
                 }`}
               >
                 <Grid className="w-3.5 h-3.5 text-[#E9931C]" />
-                <span>All Photos ({ALL_GALLERY_PHOTOS.length})</span>
+                <span>All Photos ({allGalleryPhotos.length})</span>
               </button>
             </div>
           </div>
@@ -206,7 +233,7 @@ export default function ActivitiesPage() {
                   onChange={(e) => setSelectedYear(e.target.value)}
                   className="bg-slate-50 border border-slate-200 text-xs font-bold text-[#10457B] rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-[#E9931C] cursor-pointer"
                 >
-                  {GALLERY_ACADEMIC_YEARS.map((yr) => (
+                  {galleryAcademicYears.map((yr) => (
                     <option key={yr} value={yr}>{yr}</option>
                   ))}
                 </select>
@@ -216,7 +243,7 @@ export default function ActivitiesPage() {
             {/* Category Filter Pills */}
             <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
               <span className="text-xs font-bold text-slate-400 mr-1 flex-shrink-0">Category:</span>
-              {GALLERY_CATEGORIES.map((cat) => (
+              {galleryCategories.map((cat) => (
                 <button
                   key={cat}
                   onClick={() => setSelectedCategory(cat)}
@@ -267,10 +294,12 @@ export default function ActivitiesPage() {
                             <span className="text-[11px] font-semibold px-2.5 py-0.5 bg-white/15 text-blue-100 rounded-full">
                               Session {evt.academicYear}
                             </span>
-                            <span className="text-[11px] text-amber-200 flex items-center gap-1">
-                              <Calendar className="w-3.5 h-3.5" />
-                              {evt.date}
-                            </span>
+                            {evt.date && (
+                              <span className="text-[11px] text-amber-200 flex items-center gap-1">
+                                <Calendar className="w-3.5 h-3.5" />
+                                {evt.date}
+                              </span>
+                            )}
                           </div>
                           <h3 className="text-xl sm:text-2xl font-black text-white">
                             {evt.title}
@@ -324,7 +353,7 @@ export default function ActivitiesPage() {
                               className="relative aspect-4/3 rounded-xl overflow-hidden group cursor-pointer bg-slate-100 border border-slate-200/80 hover:shadow-lg transition-all"
                             >
                               <img
-                                src={img.src}
+                                src={img.thumbSrc || img.src}
                                 alt={img.title}
                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                                 loading="lazy"
@@ -379,7 +408,7 @@ export default function ActivitiesPage() {
                       className="group relative aspect-4/3 rounded-2xl overflow-hidden bg-slate-100 border border-slate-200/80 shadow-xs hover:shadow-xl cursor-pointer transition-all"
                     >
                       <img
-                        src={photo.src}
+                        src={photo.thumbSrc || photo.src}
                         alt={photo.title}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                         loading="lazy"
